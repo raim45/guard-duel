@@ -279,6 +279,16 @@ export function createMockClient(options: { latencyMs?: number } = {}): ApiClien
       requireProfile();
       const guard = mine.find((item) => item.id === guardId);
       if (!guard) throw new ApiError(404, 'NOT_FOUND', 'Warden was not found.');
+      if (published) {
+        // One version of a Warden is on the Board at a time, as on the server.
+        for (const sibling of mine) {
+          if (sibling.familyId === guard.familyId && sibling.id !== guard.id && sibling.published) {
+            sibling.published = false;
+            const index = boardGuards.findIndex((item) => item.id === sibling.id);
+            if (index >= 0) boardGuards.splice(index, 1);
+          }
+        }
+      }
       guard.published = published;
       if (published && !boardGuards.some((item) => item.id === guard.id)) {
         boardGuards.unshift({

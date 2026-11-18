@@ -304,6 +304,12 @@ async function guardPublish(request: Request, user: User, db: DbLike): Promise<u
   const guardId = parseUuid(body.guardId, 'guardId');
   if (typeof body.published !== 'boolean') throw new ApiError(400, 'INVALID_BODY', 'published must be true or false.');
   const guard = await loadOwnedGuard(db, user.id, guardId);
+  // One version of a Warden is on the Board at a time: posting a version takes down the others.
+  if (body.published) {
+    await db.patch('guards', {
+      family_id: `eq.${guard.family_id}`, owner_id: `eq.${user.id}`, id: `neq.${guard.id}`, published: 'eq.true',
+    }, { published: false });
+  }
   const rows = await db.patch<GuardRow>('guards', { id: `eq.${guard.id}`, owner_id: `eq.${user.id}` }, { published: body.published });
   if (!rows[0]) throw new ApiError(404, 'NOT_FOUND', 'Warden was not found.');
   return { guard: { ...rows[0], owner_id: undefined } };

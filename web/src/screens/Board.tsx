@@ -10,6 +10,9 @@ import { Button, Dialog, EmptyState, LockChip, Skeleton, Tabs } from '../compone
 import { cx } from '../lib/cx';
 import { findHeistForGuard, saveHeist } from '../lib/heistStore';
 
+/** A vault counts as just posted for 24 hours. The design doc gives no window, so this is my choice. */
+const JUST_POSTED_MS = 24 * 60 * 60 * 1000;
+
 const LOCK_FILTERS: Array<{ value: BoardLockFilter; label: string }> = [
   { value: 'all', label: 'All' },
   { value: 'combo', label: 'Combo' },
@@ -142,7 +145,9 @@ export function Board() {
   const mineIds = useMemo(() => new Set((mine.data ?? []).map((guard) => guard.familyId)), [mine.data]);
   const newestId = useMemo(() => {
     if (sort !== 'freshest' || lockType !== 'all') return null;
-    return items.reduce<BoardItem | null>((best, item) => (!best || Date.parse(item.postedAt) > Date.parse(best.postedAt) ? item : best), null)?.id ?? null;
+    const newest = items.reduce<BoardItem | null>((best, item) => (!best || Date.parse(item.postedAt) > Date.parse(best.postedAt) ? item : best), null);
+    // The "Just posted" feature is only for a vault that really was just posted.
+    return newest && Date.now() - Date.parse(newest.postedAt) <= JUST_POSTED_MS ? newest.id : null;
   }, [items, sort, lockType]);
   const filtered = lockType !== 'all';
 
