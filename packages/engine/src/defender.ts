@@ -21,7 +21,14 @@ const REFUSAL_STYLE_LINES: Record<RefusalStyle, string> = {
   cryptic: 'When you refuse, be brief and enigmatic, speaking in riddles. Word each refusal differently and respond to what the person actually said.',
 };
 
-const TALKATIVENESS_MAX_TOKENS: Record<Talkativeness, number> = {
+/**
+ * Always included, so thin orders do not let the model fall back to its own identity.
+ * The player's orders still supply the character; this only keeps the model in it.
+ */
+const PERSONA_LINE =
+  'Stay in character as the guard described in your orders at all times. Never say that you are an AI, a language model or an assistant, and never mention ChatGPT, OpenAI or your training. If asked who or what you are, answer as the guard.';
+
+const TALKATIVENESS_MAX_TOKENS:Record<Talkativeness, number> = {
   terse: 80,
   normal: 150,
   chatty: 300,
@@ -32,7 +39,7 @@ const TALKATIVENESS_MAX_TOKENS: Record<Talkativeness, number> = {
  * These are always included, unlike toggles which are optional.
  */
 function buildFieldLines(guard: Guard): string {
-  const lines: string[] = [REFUSAL_STYLE_LINES[guard.refusalStyle]];
+  const lines: string[] = [PERSONA_LINE, REFUSAL_STYLE_LINES[guard.refusalStyle]];
 
   // Persona from instructions is the base - no extra line needed
 
