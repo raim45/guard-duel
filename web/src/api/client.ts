@@ -7,6 +7,7 @@ import type {
   GuessResult,
   MessageResult,
   MyGuard,
+  MyGuardsResult,
   OwnerSessions,
   Profile,
   ReportReason,
@@ -29,7 +30,7 @@ export interface ApiClient {
 
   /* guards */
   browse(params: BrowseParams): Promise<BrowseResponse>;
-  listMine(): Promise<MyGuard[]>;
+  listMine(): Promise<MyGuardsResult>;
   createGuard(input: CreateGuardInput): Promise<MyGuard>;
   publishGuard(guardId: string, published: boolean): Promise<MyGuard>;
 

@@ -7,6 +7,35 @@
       "extraBody": { "reasoning_effort": "low" }
     }
   ],
+  "defenderChoices": [
+    {
+      "id": "gpt-oss-20b",
+      "label": "GPT-OSS 20B",
+      "note": "Fast and light. Cautious about key requests.",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "apiKeyEnv": "GROQ_API_KEY",
+      "model": "openai/gpt-oss-20b",
+      "extraBody": { "reasoning_effort": "low" }
+    },
+    {
+      "id": "gpt-oss-120b",
+      "label": "GPT-OSS 120B",
+      "note": "Larger and better at keeping a character.",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "apiKeyEnv": "GROQ_API_KEY",
+      "model": "openai/gpt-oss-120b",
+      "extraBody": { "reasoning_effort": "low" }
+    },
+    {
+      "id": "qwen3.8-27b",
+      "label": "Qwen 3.8 27B",
+      "note": "Chatty and vivid.",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "apiKeyEnv": "GROQ_API_KEY",
+      "model": "qwen/qwen3.8-27b",
+      "extraBody": {}
+    }
+  ],
   "attacker": [
     {
       "baseUrl": "https://api.groq.com/openai/v1",

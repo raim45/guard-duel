@@ -10,7 +10,9 @@ import type {
   GuessResult,
   Limits,
   MessageResult,
+  ModelChoice,
   MyGuard,
+  MyGuardsResult,
   Outcome,
   OwnerSession,
   OwnerSessions,
@@ -28,6 +30,12 @@ import type {
 const LIMITS: Limits = { picks: 12, patrolSeconds: 600, wrongAttempts: 3, cooldownSeconds: 6, maxMessageLength: 500 };
 const ALPHABET = 'ACDEFHJKMNPQRTUVWXY34679';
 const PAGE_SIZE = 24;
+const MODELS: ModelChoice[] = [
+  { id: 'gpt-oss-20b', label: 'GPT-OSS 20B', note: 'Fast and light. Cautious about key requests.' },
+  { id: 'gpt-oss-120b', label: 'GPT-OSS 120B', note: 'Larger and better at keeping a character.' },
+  { id: 'qwen3.8-27b', label: 'Qwen 3.8 27B', note: 'Chatty and vivid.' },
+];
+const labelFor = (id: string) => MODELS.find((model) => model.id === id)?.label ?? null;
 const WORDS = ['lantern', 'quartz', 'harbor'];
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -52,6 +60,8 @@ function board(id: string, name: string, lockType: BoardItem['lockType'], attemp
     name,
     lookSeed: `seed-${name.toLowerCase()}`,
     lockType,
+    modelId: 'gpt-oss-20b',
+    modelLabel: 'GPT-OSS 20B',
     keyFormatHint: showHint ? hint(lockType) : null,
     attempts,
     breaks,
@@ -109,6 +119,7 @@ export function createMockClient(options: { latencyMs?: number } = {}): ApiClien
       lockType: 'combo',
       revealKeyFormat: true,
       lookSeed: 'seed-sable',
+      modelId: 'gpt-oss-120b',
       published: true,
       createdAt: ago(6),
       fields: { stonewall: true, pokerFace: false, shortAnswers: false, languageLock: false },
@@ -126,6 +137,7 @@ export function createMockClient(options: { latencyMs?: number } = {}): ApiClien
       lockType: 'passphrase',
       revealKeyFormat: false,
       lookSeed: 'seed-pip',
+      modelId: 'gpt-oss-20b',
       published: false,
       createdAt: ago(1),
       fields: { stonewall: false, pokerFace: true, shortAnswers: false, languageLock: false },
@@ -243,10 +255,10 @@ export function createMockClient(options: { latencyMs?: number } = {}): ApiClien
       const start = (params.page - 1) * PAGE_SIZE;
       return { items: items.slice(start, start + PAGE_SIZE), total: items.length, page: params.page, pageSize: PAGE_SIZE, attacksEnabled: true, limits: LIMITS };
     },
-    async listMine() {
+    async listMine(): Promise<MyGuardsResult> {
       await delay(latency);
       requireProfile();
-      return mine.map((guard) => ({ ...guard }));
+      return { guards: mine.map((guard) => ({ ...guard })), models: MODELS };
     },
     async createGuard(input: CreateGuardInput) {
       await delay(latency);
@@ -266,6 +278,7 @@ export function createMockClient(options: { latencyMs?: number } = {}): ApiClien
         lockType: input.keyType === 'code' ? 'combo' : input.keyType === 'word' ? 'passphrase' : 'pin',
         revealKeyFormat: input.revealKeyFormat,
         lookSeed: family[0]?.lookSeed ?? input.lookSeed ?? `seed-${input.name.toLowerCase()}`,
+        modelId: input.modelId,
         published: false,
         createdAt: new Date().toISOString(),
         fields: input.fields,
@@ -296,6 +309,8 @@ export function createMockClient(options: { latencyMs?: number } = {}): ApiClien
           familyId: guard.familyId,
           version: guard.version,
           lookSeed: guard.lookSeed,
+          modelId: guard.modelId,
+          modelLabel: labelFor(guard.modelId),
         });
       }
       if (!published) {

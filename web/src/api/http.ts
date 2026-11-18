@@ -27,6 +27,7 @@ interface GuardRow {
   lock_type: MyGuard['lockType'];
   reveal_key_format: boolean;
   look_seed: string;
+  model_id?: string;
   published: boolean;
   created_at: string;
   stats?: {
@@ -60,6 +61,7 @@ function toMyGuard(row: GuardRow): MyGuard {
     lockType: row.lock_type,
     revealKeyFormat: row.reveal_key_format,
     lookSeed: row.look_seed,
+    modelId: row.model_id ?? 'gpt-oss-20b',
     published: row.published,
     createdAt: row.created_at,
     fields: row.fields,
@@ -84,7 +86,7 @@ export function createHttpClient(supabaseUrl: string, anonKey: string): ApiClien
     return { userId, email, callsign: data?.callsign ?? 'player' };
   }
 
-  async function call<T>(name: string, schema: z.ZodType<T>, options: { method?: 'GET' | 'POST'; body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
+  async function call<T>(name: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, options: { method?: 'GET' | 'POST'; body?: unknown; query?: Record<string, string> } = {}): Promise<T> {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token) throw new ApiError(401, 'AUTH_REQUIRED', 'Sign in to continue.');
@@ -163,8 +165,11 @@ export function createHttpClient(supabaseUrl: string, anonKey: string): ApiClien
       query: { lockType: params.lockType, sort: params.sort, page: String(params.page) },
     }),
     async listMine() {
-      const result = await call('guard-list-mine', z.object({ guards: z.array(z.record(z.unknown())) }));
-      return result.guards.map((row) => toMyGuard(row as unknown as GuardRow));
+      const result = await call('guard-list-mine', z.object({
+        guards: z.array(z.record(z.unknown())),
+        models: z.array(z.object({ id: z.string(), label: z.string(), note: z.string() })).default([]),
+      }));
+      return { guards: result.guards.map((row) => toMyGuard(row as unknown as GuardRow)), models: result.models };
     },
     async createGuard(input) {
       const result = await call('guard-create', guardEnvelope, { body: input });

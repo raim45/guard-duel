@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { CreateGuardInputSchema, GuardSchema, UpdateGuardInputSchema } from './schemas.js';
 
 describe('guard schemas', () => {
+  it('defaults the model and accepts a chosen one', () => {
+    const base = { name: 'Bolt', instructions: '12345678901234567890', fields: {}, keyType: 'code' };
+    expect(CreateGuardInputSchema.parse(base).modelId).toBe('gpt-oss-20b');
+    expect(CreateGuardInputSchema.parse({ ...base, modelId: 'gpt-oss-120b' }).modelId).toBe('gpt-oss-120b');
+    expect(() => CreateGuardInputSchema.parse({ ...base, modelId: '' })).toThrow();
+  });
+
   it('applies the Forge defaults and enforces the 20-character player order minimum', () => {
     const input = CreateGuardInputSchema.parse({
       name: 'Bolt',

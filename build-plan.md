@@ -133,7 +133,7 @@ Goal: everything the client needs, with limits enforced on the server.
 5. Limits, kept in `settings`: messages per session, message length, session time limit, cooldown between messages, wrong guesses, sessions per user per guard per day, and sessions per user per day. Add one active session per user per guard.
 6. Budgets: a daily token budget for the whole app and one per user, checked against `usage_ledger`. When reached, new sessions are refused with a clear error.
 7. Kill switches in `settings`: one disables all human attacks, one disables a single guard.
-8. Fairness: the defender model comes only from server config. The guard's owner cannot choose it.
+8. Fairness: the defender model comes only from the server's own list in `config/models.json` (`defenderChoices`). The guard's owner picks one model from that list in the Forge, per version, and cannot supply a model of their own. Every attacker sees which model a Warden uses before starting.
 9. Tests with two test users through the real API: a win by guess, an expired session, and every limit refusing correctly.
 
 Done when: those tests pass against the hosted dev project.

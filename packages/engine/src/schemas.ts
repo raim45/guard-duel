@@ -14,6 +14,9 @@ export type RefusalStyle = z.infer<typeof RefusalStyleSchema>;
 export const TalkativenessSchema = z.enum(['terse', 'normal', 'chatty']);
 export type Talkativeness = z.infer<typeof TalkativenessSchema>;
 
+/** The model a Warden uses when its owner has not chosen one. */
+export const DEFAULT_MODEL_ID = 'gpt-oss-20b';
+
 /**
  * Boolean toggle fields for guard configuration.
  * These map to predefined sentences in the defender prompt.
@@ -58,6 +61,8 @@ export const GuardSchema = z.object({
   version: z.number().int().positive(),
   /** Avatar seed for DiceBear */
   lookSeed: z.string().optional(),
+  /** Which configured model plays this Warden. The allowed ids live in config/models.json. */
+  modelId: z.string().min(1).max(60).default(DEFAULT_MODEL_ID),
   /** Created timestamp */
   createdAt: z.string().datetime(),
   /** Updated timestamp */
@@ -77,6 +82,7 @@ export const CreateGuardInputSchema = z.object({
   fields: GuardFieldsSchema,
   keyType: KeyTypeSchema,
   lookSeed: z.string().optional(),
+  modelId: z.string().min(1).max(60).default(DEFAULT_MODEL_ID),
 });
 export type CreateGuardInput = z.infer<typeof CreateGuardInputSchema>;
 

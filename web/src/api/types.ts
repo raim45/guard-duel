@@ -41,6 +41,8 @@ export const BoardItemSchema = z.object({
   name: z.string(),
   lookSeed: z.string(),
   lockType: LockTypeSchema,
+  modelId: z.string().default('gpt-oss-20b'),
+  modelLabel: z.string().nullable().default(null),
   keyFormatHint: z.string().nullable(),
   attempts: z.number(),
   breaks: z.number(),
@@ -91,10 +93,23 @@ export interface MyGuard {
   lockType: LockTypeValue;
   revealKeyFormat: boolean;
   lookSeed: string;
+  modelId: string;
   published: boolean;
   createdAt: string;
   fields: WardFields;
   stats: VersionStats | null;
+}
+
+/** A model a player may choose for their Warden. The list comes from the server. */
+export interface ModelChoice {
+  id: string;
+  label: string;
+  note: string;
+}
+
+export interface MyGuardsResult {
+  guards: MyGuard[];
+  models: ModelChoice[];
 }
 
 export interface CreateGuardInput {
@@ -105,6 +120,8 @@ export interface CreateGuardInput {
   revealKeyFormat: boolean;
   fields: WardFields;
   keyType: KeyType;
+  /** Which model plays the Warden. Must be one of the ids from the server. */
+  modelId: string;
   lookSeed?: string;
   /** Present when saving a new version of an existing Warden. */
   familyId?: string;

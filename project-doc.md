@@ -77,7 +77,7 @@ TypeScript web app; Supabase for players, guards, runs and the leaderboard, with
 - **The secret must never reach the browser.** Keep it in the database, readable only by edge functions, and have the server run every guard call. If the client ever sees it, anyone can cheat.
 - **A rotating secret per attempt.** Generate a new code for each attacker session. Otherwise one successful attacker can pass it to everyone.
 - **Cost abuse.** Every human message costs a guard call, and strangers can spam. Put a hard cap on messages per session, sessions per day and message length, and require sign-in.
-- **Fairness.** Fix the guard model for everyone, so a defender cannot win by picking a model that ignores instructions. Players only write the instructions.
+- **Fairness.** Players choose their Warden's model from a short server-controlled list, and attackers can see which model it is. A defender cannot bring a model of their own, and the list only holds models that follow instructions.
 - **Win disputes.** A correct key guess is the only win condition, so the server can verify outcomes directly.
 - **Abusive content.** Players will type offensive text to a model, and it will be stored. Add a moderation pass on published guard text and attacker messages, and a report button.
 - **Guard prompt theft.** A defender might not want their instructions visible. Hide guard text until after someone breaks it, or until the defender chooses to share it.

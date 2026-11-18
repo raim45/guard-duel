@@ -65,7 +65,7 @@ function VersionHistory({ family, onClose }: { family: Family | null; onClose: (
 export function MyVaults() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.listMine() });
+  const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.listMine(), select: (result) => result.guards, });
   const [history, setHistory] = useState<Family | null>(null);
   const [takeDown, setTakeDown] = useState<Family | null>(null);
 

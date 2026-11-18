@@ -38,6 +38,7 @@ interface ForgeValues {
   fields: WardFields;
   lockType: LockType;
   revealKeyFormat: boolean;
+  modelId: string;
 }
 
 const BLANK: ForgeValues = {
@@ -48,6 +49,7 @@ const BLANK: ForgeValues = {
   fields: { stonewall: false, pokerFace: false, shortAnswers: false, languageLock: false },
   lockType: 'combo',
   revealKeyFormat: false,
+  modelId: 'gpt-oss-20b',
 };
 
 function valuesFrom(guard: MyGuard): ForgeValues {
@@ -59,6 +61,7 @@ function valuesFrom(guard: MyGuard): ForgeValues {
     fields: guard.fields,
     lockType: LOCK_FOR_KEY[guard.keyType],
     revealKeyFormat: guard.revealKeyFormat,
+    modelId: guard.modelId,
   };
 }
 
@@ -126,10 +129,12 @@ export function Forge() {
   const wide = useMediaQuery('(min-width: 1024px)');
   const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.listMine() });
 
-  const editing = useMemo(() => mine.data?.find((guard) => guard.id === guardId) ?? null, [mine.data, guardId]);
+  const myGuards = useMemo(() => mine.data?.guards ?? [], [mine.data]);
+  const models = mine.data?.models ?? [];
+  const editing = useMemo(() => myGuards.find((guard) => guard.id === guardId) ?? null, [myGuards, guardId]);
   const latestVersion = useMemo(
-    () => (editing ? Math.max(...(mine.data ?? []).filter((guard) => guard.familyId === editing.familyId).map((guard) => guard.version)) : 0),
-    [mine.data, editing],
+    () => (editing ? Math.max(...myGuards.filter((guard) => guard.familyId === editing.familyId).map((guard) => guard.version)) : 0),
+    [myGuards, editing],
   );
   const [lookSeed, setLookSeed] = useState<string>(() => crypto.randomUUID());
   const [posted, setPosted] = useState(false);
@@ -164,6 +169,7 @@ export function Forge() {
         revealKeyFormat: form.revealKeyFormat,
         fields: form.fields,
         keyType: KEY_FOR_LOCK[form.lockType],
+        modelId: form.modelId,
         lookSeed,
         ...(editing ? { familyId: editing.familyId } : {}),
       });
@@ -258,6 +264,17 @@ export function Forge() {
           </div>
           {errors.instructions && <p role="alert" className="t-small mt-1 font-bold">{errors.instructions.message}</p>}
         </div>
+      </ForgePanel>
+
+      <ForgePanel title="Model" desktop={desktop}>
+        <label htmlFor="forge-model" className="t-body mb-1 block font-bold">Model</label>
+        <select id="forge-model" className="field-input inset" {...register('modelId')}>
+          {(models.length ? models : [{ id: 'gpt-oss-20b', label: 'GPT-OSS 20B', note: '' }]).map((model) => (
+            <option key={model.id} value={model.id}>{model.label}</option>
+          ))}
+        </select>
+        <p className="t-small mt-2 text-chalk-dim">{models.find((model) => model.id === values.modelId)?.note}</p>
+        <p className="t-small mt-1 text-chalk-dim">This model plays your Warden. Save a new version to change it.</p>
       </ForgePanel>
 
       <ForgePanel title="Style" desktop={desktop}>

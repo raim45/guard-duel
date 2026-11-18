@@ -74,7 +74,7 @@ export function CaseFiles() {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Row | null>(null);
 
-  const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.listMine() });
+  const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.listMine(), select: (result) => result.guards, });
   const guards = mine.data ?? [];
   const families = useMemo(() => {
     const map = new Map<string, MyGuard[]>();

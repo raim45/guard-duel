@@ -113,6 +113,7 @@ function Briefing({ item, limits, enabled, onClose }: { item: BoardItem | null; 
             <WardenAvatar seed={item.lookSeed} size={96} label={`${item.name}, the Warden`} />
             <div className="flex flex-col items-start gap-2">
               <LockChip lockType={item.lockType} />
+              {item.modelLabel && <span className="chip chip-stat">{item.modelLabel}</span>}
               {item.keyFormatHint && <p className="t-body font-bold">{hintSentence(item.keyFormatHint)}</p>}
             </div>
           </div>
@@ -138,7 +139,7 @@ export function Board() {
     queryFn: ({ pageParam }) => api.browse({ lockType, sort, page: pageParam }),
     getNextPageParam: (last, pages) => (pages.reduce((count, page) => count + page.items.length, 0) < last.total ? last.page + 1 : undefined),
   });
-  const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.listMine() });
+  const mine = useQuery({ queryKey: ['mine'], queryFn: () => api.listMine(), select: (result) => result.guards, });
 
   const items = useMemo(() => board.data?.pages.flatMap((page) => page.items) ?? [], [board.data]);
   const first = board.data?.pages[0];

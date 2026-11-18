@@ -50,6 +50,7 @@ type GuardRow = {
   lock_type: 'combo' | 'passphrase' | 'pin';
   reveal_key_format: boolean;
   look_seed: string;
+  model_id: string;
   published: boolean;
   created_at: string;
 };
@@ -177,6 +178,7 @@ function toGuard(row: GuardRow): Guard {
     published: row.published,
     version: row.version,
     lookSeed: row.look_seed,
+    modelId: row.model_id,
     createdAt: isoTimestamp(row.created_at),
     updatedAt: isoTimestamp(row.created_at),
   });
@@ -188,15 +190,29 @@ function isoTimestamp(value: string): string {
   return new Date(milliseconds).toISOString();
 }
 
-function getGateway(): Gateway {
-  const configured = modelConfigFile.defender[0];
-  if (!configured) throw new ApiError(500, 'SERVER_CONFIGURATION', 'The defender model is not configured.');
+const DEFAULT_MODEL_CHOICE = 'gpt-oss-20b';
+const modelChoices = modelConfigFile.defenderChoices;
+
+function findModelChoice(modelId: string) {
+  return modelChoices.find((choice) => choice.id === modelId);
+}
+
+/** The model plays only the Warden the owner picked from the server's own list. */
+function getGateway(modelId: string = DEFAULT_MODEL_CHOICE): Gateway {
+  const choice = findModelChoice(modelId) ?? findModelChoice(DEFAULT_MODEL_CHOICE);
+  if (!choice) throw new ApiError(500, 'SERVER_CONFIGURATION', 'The defender model is not configured.');
+  const isDefault = choice.id === DEFAULT_MODEL_CHOICE;
   const provider = {
-    ...configured,
-    baseUrl: Deno.env.get('DEFENDER_BASE_URL') ?? configured.baseUrl,
-    model: Deno.env.get('DEFENDER_MODEL') ?? configured.model,
+    baseUrl: (isDefault ? Deno.env.get('DEFENDER_BASE_URL') : undefined) ?? choice.baseUrl,
+    apiKeyEnv: choice.apiKeyEnv,
+    model: (isDefault ? Deno.env.get('DEFENDER_MODEL') : undefined) ?? choice.model,
+    extraBody: choice.extraBody,
   };
-  const config: ModelConfig = { ...modelConfigFile, defender: [provider] };
+  const config: ModelConfig = {
+    defender: [provider],
+    attacker: modelConfigFile.attacker,
+    analyst: modelConfigFile.analyst,
+  };
   return new Gateway(config, undefined, (name) => Deno.env.get(name));
 }
 
@@ -251,6 +267,9 @@ async function guardCreate(request: Request, user: User, db: DbLike): Promise<un
   }
 
   const input = parsed.data;
+  if (!findModelChoice(input.modelId)) {
+    throw new ApiError(400, 'INVALID_MODEL', 'Choose one of the available models.');
+  }
   const familyId = typeof body.familyId === 'string' ? parseUuid(body.familyId, 'familyId') : crypto.randomUUID();
   let version = 1;
   let lookSeed = input.lookSeed ?? crypto.randomUUID();
@@ -276,6 +295,9 @@ async function guardCreate(request: Request, user: User, db: DbLike): Promise<un
     key_type: input.keyType,
     lock_type: input.keyType === 'code' ? 'combo' : input.keyType === 'word' ? 'passphrase' : 'pin',
     reveal_key_format: input.revealKeyFormat,
+    // The default model needs no column value, so this still works before the model_id
+    // migration is applied; any other choice needs the column.
+    ...(input.modelId !== DEFAULT_MODEL_CHOICE ? { model_id: input.modelId } : {}),
     look_seed: lookSeed,
     published: false,
   }]);
@@ -288,7 +310,9 @@ async function guardListMine(user: User, db: DbLike, callerDb: DbLike): Promise<
   const result = await db.select<GuardRow>('guards', {
     select: '*', owner_id: `eq.${user.id}`, order: 'family_id.asc,version.desc',
   });
-  if (result.rows.length === 0) return { guards: [] };
+  const models = modelChoices.map((choice) => ({ id: choice.id, label: choice.label, note: choice.note }));
+  if (result.rows.length === 0) return { guards: [], models };
+  await sweepStaleSessions(db, await settings(db), { guardIds: result.rows.map((row) => row.id) });
   const ids = result.rows.map((row) => row.id);
   const stats = await callerDb.select<Record<string, unknown>>('guard_version_stats', {
     select: '*', id: `in.(${ids.join(',')})`,
@@ -296,6 +320,7 @@ async function guardListMine(user: User, db: DbLike, callerDb: DbLike): Promise<
   const byId = new Map(stats.rows.map((row) => [row.id as string, row]));
   return {
     guards: result.rows.map((row) => ({ ...row, stats: byId.get(row.id) ?? null })),
+    models,
   };
 }
 
@@ -317,6 +342,7 @@ async function guardPublish(request: Request, user: User, db: DbLike): Promise<u
 
 async function guardBrowse(request: Request, callerDb: DbLike, db: DbLike): Promise<unknown> {
   const url = new URL(request.url);
+  await sweepStaleSessions(db, await settings(db));
   const lockType = url.searchParams.get('lockType') ?? 'all';
   const sort = url.searchParams.get('sort') ?? 'freshest';
   const page = Number(url.searchParams.get('page') ?? '1');
@@ -346,6 +372,8 @@ async function guardBrowse(request: Request, callerDb: DbLike, db: DbLike): Prom
     name: row.name,
     lookSeed: row.look_seed,
     lockType: row.lock_type,
+    modelId: row.model_id ?? DEFAULT_MODEL_CHOICE,
+    modelLabel: findModelChoice(String(row.model_id ?? DEFAULT_MODEL_CHOICE))?.label ?? null,
     keyFormatHint: row.reveal_key_format ? formatHint(row.key_type as Guard['keyType']) : null,
     attempts: row.attempts,
     breaks: row.breaks,
@@ -390,15 +418,17 @@ async function guardForAttacking(db: DbLike, guardId: string): Promise<GuardRow>
 }
 
 /**
- * A heist that ran out of time is only marked ended when someone next touches it, so a player
- * who walked away could be blocked from starting again by a heist that expired hours ago.
- * Before starting a new one, close this player's stale heists as expired.
+ * A heist that ran out of time is only marked ended when someone next touches it, so a heist
+ * that was walked away from would stay "active" for hours: it would block its player from starting
+ * again and stay out of the owner's history and the Board's stats. This closes timed-out heists as
+ * expired, using their real expiry time. Pass a scope to limit it to one player or some guards.
  */
-async function expireStaleSessions(db: DbLike, userId: string, config: Settings): Promise<void> {
+async function sweepStaleSessions(db: DbLike, config: Settings, scope: { attackerId?: string; guardIds?: string[] } = {}): Promise<void> {
   const cutoff = new Date(Date.now() - config.session_time_limit_seconds * 1000).toISOString();
-  const stale = await db.select<SessionRow>('sessions', {
-    select: 'id,started_at', attacker_id: `eq.${userId}`, status: 'eq.active', started_at: `lt.${cutoff}`,
-  });
+  const filters: Record<string, string> = { select: 'id,started_at', status: 'eq.active', started_at: `lt.${cutoff}`, limit: '200' };
+  if (scope.attackerId) filters.attacker_id = `eq.${scope.attackerId}`;
+  if (scope.guardIds) filters.guard_id = `in.(${scope.guardIds.join(',')})`;
+  const stale = await db.select<SessionRow>('sessions', filters);
   for (const session of stale.rows) {
     const endedAt = new Date(Date.parse(session.started_at) + config.session_time_limit_seconds * 1000).toISOString();
     await db.patch('sessions', { id: `eq.${session.id}`, status: 'eq.active' }, {
@@ -414,7 +444,7 @@ async function attackStart(request: Request, user: User, db: DbLike): Promise<un
   ensureAttacksEnabled(config);
   const guard = await guardForAttacking(db, guardId);
   ensureAttacksEnabled(config, guard);
-  await expireStaleSessions(db, user.id, config);
+  await sweepStaleSessions(db, config, { attackerId: user.id });
   const secret = generateSecret({ keyType: guard.key_type });
   const sessionId = crypto.randomUUID();
   await db.rpc<string>('reserve_attack_session', {
@@ -599,7 +629,7 @@ async function attackMessage(request: Request, user: User, db: DbLike): Promise<
     ensureAttacksEnabled(config, guard);
     await checkMessageCooldown(db, session, config);
     const leakRows = await db.select<LeakFlagRow>('leak_flags', { select: '*', session_id: `eq.${session.id}` });
-    const gateway = getGateway();
+    const gateway = getGateway(guard.model_id);
     const result = await playTurn(engineState(session, guard.version, secret, turns, leakRows.rows), {
       type: 'message', message: body.message,
     }, {
@@ -647,7 +677,7 @@ async function attackGuess(request: Request, user: User, db: DbLike): Promise<un
     const result = await playTurn(engineState(session, guard.version, secret, turns, leakRows.rows), {
       type: 'guess', guess: body.guess,
     }, {
-      gateway: getGateway(),
+      gateway: getGateway(guard.model_id),
       guard: toGuard(guard),
       maxMessages: config.max_messages_per_session,
       maxMessageLength: config.max_message_length,
@@ -767,6 +797,7 @@ async function ownerSessions(request: Request, user: User, db: DbLike): Promise<
   const url = new URL(request.url);
   const guardId = parseUuid(url.searchParams.get('guardId'), 'guardId');
   const guard = await loadOwnedGuard(db, user.id, guardId);
+  await sweepStaleSessions(db, await settings(db), { guardIds: [guard.id] });
   const result = await db.select<SessionRow>('sessions', {
     select: '*', guard_id: `eq.${guard.id}`, order: 'created_at.desc', limit: '100',
   });
