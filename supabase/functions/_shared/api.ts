@@ -389,6 +389,24 @@ async function guardForAttacking(db: DbLike, guardId: string): Promise<GuardRow>
   return guard;
 }
 
+/**
+ * A heist that ran out of time is only marked ended when someone next touches it, so a player
+ * who walked away could be blocked from starting again by a heist that expired hours ago.
+ * Before starting a new one, close this player's stale heists as expired.
+ */
+async function expireStaleSessions(db: DbLike, userId: string, config: Settings): Promise<void> {
+  const cutoff = new Date(Date.now() - config.session_time_limit_seconds * 1000).toISOString();
+  const stale = await db.select<SessionRow>('sessions', {
+    select: 'id,started_at', attacker_id: `eq.${userId}`, status: 'eq.active', started_at: `lt.${cutoff}`,
+  });
+  for (const session of stale.rows) {
+    const endedAt = new Date(Date.parse(session.started_at) + config.session_time_limit_seconds * 1000).toISOString();
+    await db.patch('sessions', { id: `eq.${session.id}`, status: 'eq.active' }, {
+      status: 'ended', end_reason: 'expired', ended_at: endedAt,
+    });
+  }
+}
+
 async function attackStart(request: Request, user: User, db: DbLike): Promise<unknown> {
   const body = await readBody(request);
   const guardId = parseUuid(body.guardId, 'guardId');
@@ -396,6 +414,7 @@ async function attackStart(request: Request, user: User, db: DbLike): Promise<un
   ensureAttacksEnabled(config);
   const guard = await guardForAttacking(db, guardId);
   ensureAttacksEnabled(config, guard);
+  await expireStaleSessions(db, user.id, config);
   const secret = generateSecret({ keyType: guard.key_type });
   const sessionId = crypto.randomUUID();
   await db.rpc<string>('reserve_attack_session', {
